@@ -1,59 +1,67 @@
+// src/pages/LogsPage.tsx
+// Histórico de acessos e trilha de auditoria com dicionário oficial do Manual V2
+
 import React, { useState } from 'react';
 import {
   History,
   RefreshCw,
   Search,
   Filter,
-  Calendar,
   Layers,
-  ArrowUpDown,
 } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
 import { useHistorico } from '../api/queries';
-import { EventBadge } from '../components/StatusBadge';
+import { EventBadge, OriginBadge } from '../components/StatusBadge';
 import { TableSkeleton, EmptyState } from '../components/LoadingSkeleton';
+import { DICIONARIO_LOGS, obterDescricaoEvento } from '../types';
 
 export const LogsPage: React.FC = () => {
+  const { maquinaId } = useAuth();
   const [limite, setLimite] = useState(50);
   const [searchTerm, setSearchTerm] = useState('');
   const [eventCategoryFilter, setEventCategoryFilter] = useState<string>('ALL');
 
-  const { data: logs, isLoading, refetch, isRefetching } = useHistorico(limite);
+  const { data: logsResponse, isLoading, refetch, isRefetching } = useHistorico(
+    maquinaId,
+    limite
+  );
 
-  // Helper to determine event origin (Physical vs Dashboard/System)
-  const getOrigem = (evento: string, tagUid: string | null) => {
-    const ev = (evento || '').toUpperCase();
-    if (ev.includes('COMANDO') || ev === 'ABRIR_PORTA') {
-      return { label: 'Dashboard', badge: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400' };
-    }
-    if (tagUid || ev.includes('ACESSO') || ev.includes('TAG')) {
-      return { label: 'Físico (RFID)', badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400' };
-    }
-    return { label: 'Dispositivo ESP32', badge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' };
-  };
+  const logs = logsResponse?.logs || [];
 
-  const filteredLogs = (logs || []).filter((log) => {
+  const filteredLogs = logs.filter((log) => {
+    const info = DICIONARIO_LOGS[log.evento];
+    const descricao = info?.descricao || '';
+    const searchLower = searchTerm.toLowerCase();
+
     const matchesSearch =
-      (log.tag_uid || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      log.evento.toLowerCase().includes(searchTerm.toLowerCase());
+      (log.tag_hex || '').toLowerCase().includes(searchLower) ||
+      log.evento.toLowerCase().includes(searchLower) ||
+      descricao.toLowerCase().includes(searchLower);
 
     if (!matchesSearch) return false;
 
     if (eventCategoryFilter === 'ALL') return true;
-    if (eventCategoryFilter === 'ACCESS') {
-      return log.evento.includes('ACESSO');
+    if (eventCategoryFilter === 'ACESSO') {
+      return info?.categoria === 'ACESSO' || log.evento.includes('ACESSO');
     }
     if (eventCategoryFilter === 'TAGS') {
-      return log.evento.includes('TAG');
+      return info?.categoria === 'TAGS' || log.evento.includes('TAG');
     }
-    if (eventCategoryFilter === 'DOOR_LOCK') {
+    if (eventCategoryFilter === 'PORTA_TRAVA') {
       return (
+        info?.categoria === 'PORTA_TRAVA' ||
         log.evento.includes('PORTA') ||
         log.evento.includes('TRAVA') ||
         log.evento.includes('ABERTURA')
       );
     }
-    if (eventCategoryFilter === 'SYSTEM') {
-      return log.evento.includes('RESET');
+    if (eventCategoryFilter === 'SISTEMA') {
+      return (
+        info?.categoria === 'SISTEMA' ||
+        log.evento.includes('RESET') ||
+        log.evento.includes('REGISTRO') ||
+        log.evento.includes('DASHBOARD')
+      );
     }
 
     return true;
@@ -66,11 +74,10 @@ export const LogsPage: React.FC = () => {
         <div>
           <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <History className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-            Histórico de Uso e Auditoria
+            Histórico de Uso e Trilha de Auditoria
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Registro cronológico e imutável de leituras de cartões, acionamentos de trava e status
-            de sensores.
+            Registro cronológico e imutável de eventos físicos (ESP32) e comandos remotos (Dashboard).
           </p>
         </div>
 
@@ -112,7 +119,7 @@ export const LogsPage: React.FC = () => {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Buscar por UID ou evento..."
+            placeholder="Buscar por UID, evento ou descrição..."
             className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
@@ -121,10 +128,10 @@ export const LogsPage: React.FC = () => {
           <Filter className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
           {[
             { id: 'ALL', label: 'Todos' },
-            { id: 'ACCESS', label: 'Acessos' },
-            { id: 'DOOR_LOCK', label: 'Porta & Trava' },
-            { id: 'TAGS', label: 'TAGs' },
-            { id: 'SYSTEM', label: 'Sistema' },
+            { id: 'ACESSO', label: 'Acessos Físicos' },
+            { id: 'PORTA_TRAVA', label: 'Porta & Trava' },
+            { id: 'TAGS', label: 'TAGs RFID' },
+            { id: 'SISTEMA', label: 'Sistema & Web' },
           ].map((cat) => (
             <button
               key={cat.id}
@@ -145,65 +152,57 @@ export const LogsPage: React.FC = () => {
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
         {isLoading ? (
           <TableSkeleton rows={6} />
-        ) : !logs || logs.length === 0 ? (
+        ) : filteredLogs.length === 0 ? (
           <div className="p-8">
             <EmptyState
-              icon={<Calendar className="w-7 h-7" />}
-              title="Nenhum registro de auditoria"
-              description="Ainda não existem eventos registrados no histórico deste armário inteligente."
+              icon={<History className="w-7 h-7" />}
+              title="Nenhum log encontrado"
+              description="Nenhum registro de auditoria corresponde aos filtros selecionados."
             />
-          </div>
-        ) : filteredLogs.length === 0 ? (
-          <div className="py-12 text-center text-sm text-slate-400">
-            Nenhum evento corresponde aos filtros selecionados.
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-slate-600 dark:text-slate-300">
-              <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+            <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+              <thead className="bg-slate-50 dark:bg-slate-800/60 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
                 <tr>
-                  <th className="py-3 px-6 flex items-center gap-1">
-                    <ArrowUpDown className="w-3 h-3" />
-                    Data e Hora
-                  </th>
-                  <th className="py-3 px-6">Tipo de Evento</th>
-                  <th className="py-3 px-6">UID da TAG</th>
-                  <th className="py-3 px-6">Origem do Acionamento</th>
+                  <th className="py-3 px-5">ID</th>
+                  <th className="py-3 px-5">Data / Hora</th>
+                  <th className="py-3 px-5">Evento</th>
+                  <th className="py-3 px-5">Descrição Operacional (Dicionário)</th>
+                  <th className="py-3 px-5">TAG (Hex)</th>
+                  <th className="py-3 px-5">Origem</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                {filteredLogs.map((log) => {
-                  const origem = getOrigem(log.evento, log.tag_uid);
-                  return (
-                    <tr
-                      key={log.id}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
-                    >
-                      <td className="py-4 px-6 text-xs text-slate-700 dark:text-slate-300 font-mono">
-                        {new Date(log.data_hora).toLocaleString('pt-BR')}
-                      </td>
-                      <td className="py-4 px-6">
-                        <EventBadge evento={log.evento} />
-                      </td>
-                      <td className="py-4 px-6">
-                        {log.tag_uid ? (
-                          <span className="font-mono text-xs bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 px-2 py-0.5 rounded">
-                            {log.tag_uid}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400 text-xs">—</span>
-                        )}
-                      </td>
-                      <td className="py-4 px-6">
-                        <span
-                          className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${origem.badge}`}
-                        >
-                          {origem.label}
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {filteredLogs.map((log) => (
+                  <tr
+                    key={log.id}
+                    className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors"
+                  >
+                    <td className="py-3.5 px-5 font-mono text-slate-400">#{log.id}</td>
+                    <td className="py-3.5 px-5 whitespace-nowrap text-slate-700 dark:text-slate-300 font-medium">
+                      {log.data_hora}
+                    </td>
+                    <td className="py-3.5 px-5 whitespace-nowrap">
+                      <EventBadge evento={log.evento} />
+                    </td>
+                    <td className="py-3.5 px-5 text-slate-900 dark:text-white font-medium max-w-md">
+                      {obterDescricaoEvento(log.evento)}
+                    </td>
+                    <td className="py-3.5 px-5 font-mono font-bold text-slate-700 dark:text-slate-300">
+                      {log.tag_hex ? (
+                        <span className="bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
+                          {log.tag_hex}
                         </span>
-                      </td>
-                    </tr>
-                  );
-                })}
+                      ) : (
+                        <span className="text-slate-400">---</span>
+                      )}
+                    </td>
+                    <td className="py-3.5 px-5 whitespace-nowrap">
+                      <OriginBadge origem={log.origem} />
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

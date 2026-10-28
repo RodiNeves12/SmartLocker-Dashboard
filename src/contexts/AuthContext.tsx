@@ -1,8 +1,11 @@
+// src/contexts/AuthContext.tsx
+// Gerenciador central de sessão e autenticação com o Smart Locker
+
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import {
   TOKEN_STORAGE_KEY,
   LOCKER_ID_STORAGE_KEY,
-  MAC_STORAGE_KEY,
+  LOCKER_NAME_STORAGE_KEY,
   setSessionExpiredHandler,
   setLockerInactiveHandler,
 } from '../api/client';
@@ -11,10 +14,11 @@ import { toast } from 'sonner';
 
 interface AuthContextType {
   token: string | null;
-  lockerId: number | null;
-  macAddress: string | null;
+  maquinaId: number | null;
+  lockerId: number | null; // Alias para compatibilidade
+  nomeArmario: string | null;
   isAuthenticated: boolean;
-  login: (token: string, lockerId: number, macAddress: string) => void;
+  login: (token: string, maquinaId: number, nomeArmario: string) => void;
   logout: () => void;
   inactiveModalOpen: boolean;
   inactiveModalMessage: string;
@@ -25,12 +29,12 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_STORAGE_KEY));
-  const [lockerId, setLockerId] = useState<number | null>(() => {
+  const [maquinaId, setMaquinaId] = useState<number | null>(() => {
     const val = localStorage.getItem(LOCKER_ID_STORAGE_KEY);
     return val ? parseInt(val, 10) : null;
   });
-  const [macAddress, setMacAddress] = useState<string | null>(() =>
-    localStorage.getItem(MAC_STORAGE_KEY)
+  const [nomeArmario, setNomeArmario] = useState<string | null>(() =>
+    localStorage.getItem(LOCKER_NAME_STORAGE_KEY)
   );
 
   const [inactiveModalOpen, setInactiveModalOpen] = useState(false);
@@ -39,20 +43,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     localStorage.removeItem(LOCKER_ID_STORAGE_KEY);
-    localStorage.removeItem(MAC_STORAGE_KEY);
+    localStorage.removeItem(LOCKER_NAME_STORAGE_KEY);
     queryClient.clear();
     setToken(null);
-    setLockerId(null);
-    setMacAddress(null);
+    setMaquinaId(null);
+    setNomeArmario(null);
   }, []);
 
-  const login = (newToken: string, newLockerId: number, newMac: string) => {
+  const login = (newToken: string, newMaquinaId: number, newNome: string) => {
     localStorage.setItem(TOKEN_STORAGE_KEY, newToken);
-    localStorage.setItem(LOCKER_ID_STORAGE_KEY, newLockerId.toString());
-    localStorage.setItem(MAC_STORAGE_KEY, newMac);
+    localStorage.setItem(LOCKER_ID_STORAGE_KEY, newMaquinaId.toString());
+    localStorage.setItem(LOCKER_NAME_STORAGE_KEY, newNome);
     setToken(newToken);
-    setLockerId(newLockerId);
-    setMacAddress(newMac);
+    setMaquinaId(newMaquinaId);
+    setNomeArmario(newNome);
   };
 
   useEffect(() => {
@@ -75,9 +79,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <AuthContext.Provider
       value={{
         token,
-        lockerId,
-        macAddress,
-        isAuthenticated: !!token,
+        maquinaId,
+        lockerId: maquinaId,
+        nomeArmario,
+        isAuthenticated: !!token && !!maquinaId,
         login,
         logout,
         inactiveModalOpen,
