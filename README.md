@@ -98,7 +98,7 @@ src/
 
 3. **Inicie o servidor de desenvolvimento:**
    ```cmd
-   npm run dev
+   npm run dev -- --host 0.0.0.0
    ```
    Acesse no navegador: `http://localhost:5173`
 
