@@ -96,28 +96,34 @@ export class Esp32SerialBluetoothService {
   }
 
   /**
-   * Lê caracteres do reader até obter uma linha completa ou estourar o timeout.
+   * Lê caracteres do reader até obter uma linha completa com '\n' ou estourar o timeout.
    */
-  private async lerRespostaLinha(timeoutMs = 4000): Promise<string> {
+  private async lerRespostaLinha(timeoutMs = 5000): Promise<string> {
     let acumulado = '';
-    const inicio = Date.now();
 
-    while (Date.now() - inicio < timeoutMs) {
-      const readPromise = this.reader.read();
-      const timeoutPromise = new Promise<{ value: undefined; done: boolean }>((resolve) =>
-        setTimeout(() => resolve({ value: undefined, done: false }), 200)
-      );
+    const timeoutPromise = new Promise<string>((_, reject) => {
+      setTimeout(() => reject(new Error('TIMEOUT_LEITURA')), timeoutMs);
+    });
 
-      const result = await Promise.race([readPromise, timeoutPromise]);
-      if (result && result.value) {
-        acumulado += result.value;
-        if (acumulado.includes('\n')) {
-          break;
+    const readLoop = async (): Promise<string> => {
+      while (true) {
+        const { value, done } = await this.reader.read();
+        if (done) break;
+        if (value) {
+          acumulado += value;
+          if (acumulado.includes('\n')) {
+            break;
+          }
         }
       }
-    }
+      return acumulado.trim();
+    };
 
-    return acumulado.trim();
+    try {
+      return await Promise.race([readLoop(), timeoutPromise]);
+    } catch (err) {
+      return acumulado.trim();
+    }
   }
 
   /**
