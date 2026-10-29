@@ -85,24 +85,171 @@ src/
 
 ## 📦 Como Instalar e Executar
 
-1. **Instale as dependências:**
-   ```cmd
-   npm install
-   ```
+### 🪟 No Windows (PowerShell / CMD)
 
-2. **Configure as variáveis de ambiente:**
-   No arquivo `.env`:
-   ```env
-   VITE_API_BASE_URL=http://localhost:8000
-   ```
+#### 1. Instalar as Dependências
 
-3. **Inicie o servidor de desenvolvimento:**
-   ```cmd
-   npm run dev -- --host 0.0.0.0
-   ```
-   Acesse no navegador: `http://localhost:5173`
+```cmd
+npm install
+```
 
-4. **Gerar build de produção:**
-   ```cmd
-   npm run build
-   ```
+#### 2. Configurar Variáveis de Ambiente
+
+Crie um arquivo `.env` na raiz do projeto contendo o endereço da API Central:
+
+```env
+VITE_API_BASE_URL=http://localhost:8000
+```
+
+#### 3. Execução em Primeiro Plano (Interativa)
+
+- **Via Script de Execução Automatizado:**
+
+  ```cmd
+  .\iniciar.bat
+  ```
+
+- **Via Comando Direto no Prompt / PowerShell:**
+
+  ```cmd
+  npm run dev -- --host 0.0.0.0
+  ```
+
+  > Acesse no navegador pelo endereço `http://localhost:5173` ou pelo IP da rede local indicado no terminal.
+
+#### 4. Execução em Segundo Plano (Background)
+
+- **Via Prompt de Comando (CMD):**
+
+  ```cmd
+  start /B npm run dev -- --host 0.0.0.0 > app.log 2>&1
+  ```
+
+- **Via PowerShell:**
+
+  ```powershell
+  Start-Process -FilePath "npm.cmd" -ArgumentList "run", "dev", "--", "--host", "0.0.0.0" -WindowStyle Hidden
+  ```
+
+- **Encerrar o serviço em segundo plano no Windows:**
+
+  - **No CMD (Prompt de Comando):**
+    ```cmd
+    # Identifica o número do processo (PID) ocupando a porta 5173
+    netstat -ano | findstr :5173
+
+    # Encerrar o processo pelo PID encontrado
+    taskkill /PID <NUMERO_DO_PID> /F
+    ```
+
+  - **No PowerShell:**
+    ```powershell
+    # Identifica e encerra o processo que está ocupando a porta 5173 diretamente
+    Get-NetTCPConnection -LocalPort 5173 | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
+    ```
+
+---
+
+### 🐧 No Linux
+
+#### 1. Instalação e Configuração
+
+```bash
+# Instalar as dependências do Node.js
+npm install
+
+# Conceder permissão de execução ao script shell
+chmod +x iniciar.sh
+```
+
+#### 2. Execução em Primeiro Plano
+
+```bash
+./iniciar.sh
+# Ou direto via NPM:
+npm run dev -- --host 0.0.0.0
+```
+
+#### 3. Execução em Segundo Plano (Background)
+
+```bash
+nohup ./iniciar.sh > app.log 2>&1 &
+```
+
+> Os logs de saída serão gravados no arquivo `app.log` criado na raiz do projeto.
+
+#### 4. Gerenciamento e Encerramento do Processo
+
+```bash
+# Verificar os processos do Vite em execução
+ps aux | grep vite
+
+# Encerrar a aplicação em segundo plano
+pkill -f vite
+# Ou encerrar diretamente pelo PID que escuta a porta 5173:
+kill -9 $(lsof -t -i:5173)
+```
+
+---
+
+### 📱 No Termux (Android)
+
+No Termux, o servidor de desenvolvimento do Vite funciona nativamente via Node.js.
+
+#### 1. Instalação de Pacotes do Sistema e Dependências
+
+```bash
+# Atualizar repositórios e instalar o Node.js LTS
+pkg update && pkg upgrade -y
+pkg install git nodejs-lts nano -y
+
+# Instalar as dependências do projeto
+npm install
+```
+
+#### 2. Aprovar Scripts do Compiler (Se Solicitado)
+
+Caso o Vite/esbuild solicite permissão de binários no Android:
+
+```bash
+npm install-scripts approve esbuild
+```
+
+#### 3. Configurar o `.env`
+
+```bash
+nano .env
+```
+
+Adicione a URL da sua API na rede local:
+```env
+VITE_API_BASE_URL=http://192.168.1.100:8000
+```
+
+#### 4. Execução e Gerenciamento
+
+```bash
+# Conceder permissão de execução
+chmod +x iniciar.sh
+
+# Executar em primeiro plano
+./iniciar.sh
+
+# Executar em segundo plano (background)
+nohup ./iniciar.sh > app.log 2>&1 &
+
+# Encerrar o processo no Termux
+pkill -f vite
+```
+
+---
+
+## 🏗️ Build de Produção
+
+Para compilar e otimizar a aplicação para distribuição em produção:
+
+```cmd
+npm run build
+```
+
+Os arquivos estáticos otimizados serão gerados dentro do diretório `dist/`.
